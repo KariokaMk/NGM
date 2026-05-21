@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>NewGamE Manager — versão web</title>
+<meta name="theme-color" content="#0E1116" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<style>
+  :root{
+    --bg:#0E1116; --panel:#161B22; --panel2:#1F2630; --hi:#22303C;
+    --gold:#E5B647; --gold-dark:#B58A1F; --text:#E6E8EB; --dim:#9AA4AF; --muted:#5C6470;
+    --green:#3FB27F; --red:#D9534F; --purple:#A267F5; --blue:#3B82F6; --yellow:#F5C544;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  a{color:var(--gold)}
+  .wrap{max-width:720px;margin:0 auto;padding:14px}
+  h1,h2,h3{margin:.2em 0}
+  .gold{color:var(--gold)}
+  .dim{color:var(--dim)} .muted{color:var(--muted)} .green{color:var(--green)} .red{color:var(--red)}
+  .card{background:var(--panel);border:1px solid var(--panel2);border-radius:12px;padding:14px;margin:10px 0}
+  .card.gold{border-color:var(--gold)}
+  input{width:100%;padding:12px;border-radius:8px;border:1px solid var(--hi);
+    background:var(--panel2);color:var(--text);font-size:16px;margin:6px 0}
+  input.codigo-input{font-size:22px;text-align:center;letter-spacing:6px;font-weight:800}
+  button{cursor:pointer;border:none;border-radius:8px;padding:12px 16px;font-size:15px;font-weight:700;
+    background:var(--gold);color:#101418}
+  button.secondary{background:transparent;color:var(--text);border:1px solid var(--gold)}
+  button.danger{background:var(--red);color:#fff}
+  button:disabled{opacity:.5;cursor:default}
+  button.full{width:100%}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .spread{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;
+    background:var(--panel);border-bottom:1px solid var(--panel2);position:sticky;top:0;z-index:5}
+  header.top .brand{font-weight:800;color:var(--gold);font-size:18px}
+  nav.tabs{display:flex;gap:6px;padding:8px 14px 0;flex-wrap:wrap}
+  nav.tabs button{background:var(--panel2);color:var(--text);font-weight:600;padding:8px 14px}
+  nav.tabs button.active{background:var(--gold);color:#101418}
+  .rank-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--panel2)}
+  .rank-row:last-child{border-bottom:none}
+  .pos{width:36px;text-align:center;font-weight:800;color:var(--gold)}
+  .nick{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pts{font-weight:800;color:var(--gold)}
+  .cargo{font-size:12px;padding:2px 6px;border-radius:6px;background:var(--panel2)}
+  .hidden{display:none}
+  .err{color:var(--red);margin:8px 0;white-space:pre-wrap}
+  .ok{color:var(--green);margin:8px 0}
+  .loading{color:var(--dim);padding:20px 0;text-align:center}
+  .footer{color:var(--muted);font-size:12px;text-align:center;padding:18px 0}
+  @media (max-width:480px){ .wrap{padding:10px} }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="login-view" class="wrap">
+  <div style="text-align:center;margin:24px 0 8px">
+    <div style="font-size:30px;font-weight:800" class="gold">NewGamE Manager</div>
+    <div class="dim">versão web — ranking, presença e códigos</div>
+  </div>
+  <div class="card gold">
+    <h3>Entrar</h3>
+    <input id="li-nick" placeholder="Nickname" autocomplete="username" />
+    <input id="li-pass" type="password" placeholder="Senha" autocomplete="current-password" />
+    <label class="dim" style="display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0">
+      <input type="checkbox" id="li-remember" style="width:auto;margin:0" checked /> Lembrar de mim neste dispositivo
+    </label>
+    <button class="full" id="li-btn">Entrar</button>
+    <div id="li-err" class="err"></div>
+    <div class="muted" style="font-size:12px;margin-top:8px">
+      Mesmo nickname/senha do programa. Esta versão web é só ranking + presença + resgate de códigos —
+      pra tudo o resto (loja, trades, cartas, apostas, quests…) use o programa no PC.
+    </div>
+  </div>
+  <div class="footer">NewGamE Manager • web</div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app-view" class="hidden">
+  <header class="top">
+    <div class="brand">NewGamE Manager</div>
+    <div class="row">
+      <span id="hd-nick" class="dim"></span>
+      <button class="secondary" id="hd-logout">Sair</button>
+    </div>
+  </header>
+
+  <!-- presença diária — sempre visível -->
+  <div class="wrap" style="padding-bottom:0">
+    <div class="card gold" id="daily-card">
+      <div class="spread">
+        <div>
+          <div style="font-weight:800">📅 Presença diária</div>
+          <div id="daily-info" class="dim" style="font-size:14px">Carregando...</div>
+        </div>
+        <button id="daily-btn" disabled>Pegar presença</button>
+      </div>
+      <div id="daily-msg" class="ok"></div>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="ranking" class="active">🏆 Ranking</button>
+    <button data-tab="codigos">🎟 Códigos</button>
+  </nav>
+
+  <div class="wrap">
+    <div id="tab-ranking" class="tab">
+      <div class="card"><div id="ranking-body" class="loading">Carregando ranking...</div></div>
+    </div>
+    <div id="tab-codigos" class="tab hidden">
+      <div class="card gold">
+        <h3 style="margin-top:0">Resgatar código</h3>
+        <div class="dim" style="font-size:14px;margin-bottom:6px">
+          Digite o código de 4 dígitos que o Marechal/Capitão postou no grupo.
+        </div>
+        <input id="cd-input" class="codigo-input" placeholder="0000" inputmode="numeric"
+               maxlength="4" autocomplete="off" />
+        <button class="full" id="cd-btn">Resgatar</button>
+        <div id="cd-msg"></div>
+      </div>
+      <div class="muted" style="font-size:12px;text-align:center">
+        Cada código pode ser resgatado UMA vez por membro, e expira no prazo definido pelo criador.
+      </div>
+    </div>
+    <div class="footer">NewGamE Manager • web — atualize a página pra recarregar</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js"></script>
+<script>
+// ---- config (mesma chave publishable do .exe; RLS desligado, é o modelo do app) ----
+const SUPABASE_URL = "https://kwvnebulkbzoecandzuw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_yOinhDU1O8sqkrwwSfCn3Q_IcOMM9gE";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const BCRYPT = window.dcodeIO ? window.dcodeIO.bcrypt : window.bcrypt;
+
+const CARGO_COLORS = {
+  "Recruta":"#7E8A99","Soldado":"#5BA8E8","Sargento":"#3FB27F","Capitão":"#A267F5",
+  "Major":"#E08A3C","Coronel":"#D9534F","General":"#E5B647","Marechal":"#FFD24A"
+};
+
+let CURRENT = null; // {id, nickname, is_admin}
+
+const $ = (id) => document.getElementById(id);
+function show(el){ el.classList.remove("hidden"); }
+function hide(el){ el.classList.add("hidden"); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+// ---------- BRT helpers (presença diária usa fuso de Brasília, -03) ----------
+function todayBRT(){
+  const now = new Date();
+  const brt = new Date(now.getTime() + (now.getTimezoneOffset()*60000) - 3*3600000);
+  return brt.toISOString().slice(0,10);
+}
+
+// ---------- LOGIN ----------
+async function doLogin(){
+  const nick = $("li-nick").value.trim();
+  const pass = $("li-pass").value;
+  $("li-err").textContent = "";
+  if(!nick || !pass){ $("li-err").textContent = "Preencha nickname e senha."; return; }
+  if(!BCRYPT){ $("li-err").textContent = "Não consegui carregar o verificador de senha (sem internet?). Recarregue a página."; return; }
+  $("li-btn").disabled = true; $("li-btn").textContent = "Entrando...";
+  try{
+    const { data, error } = await sb.from("usuarios")
+      .select("id, nickname, senha, is_admin").eq("nickname", nick).limit(1);
+    if(error) throw error;
+    if(!data || !data.length){ throw new Error("Nickname não encontrado."); }
+    const u = data[0];
+    let ok = false;
+    try { ok = BCRYPT.compareSync(pass, u.senha || ""); } catch(e){ ok = false; }
+    if(!ok){ throw new Error("Senha incorreta."); }
+    CURRENT = { id: u.id, nickname: u.nickname, is_admin: !!u.is_admin };
+    if($("li-remember").checked){
+      localStorage.setItem("ngm_web_session", JSON.stringify(CURRENT));
+    }
+    enterApp();
+  }catch(e){
+    $("li-err").textContent = (e && e.message) ? e.message : "Erro ao entrar.";
+  }finally{
+    $("li-btn").disabled = false; $("li-btn").textContent = "Entrar";
+  }
+}
+
+function logout(){
+  CURRENT = null;
+  localStorage.removeItem("ngm_web_session");
+  hide($("app-view")); show($("login-view"));
+  $("li-pass").value = "";
+}
+
+function enterApp(){
+  hide($("login-view")); show($("app-view"));
+  $("hd-nick").textContent = CURRENT.nickname + (CURRENT.is_admin ? " ★" : "");
+  switchTab("ranking");
+  loadDaily(); loadRanking();
+}
+
+// ---------- TABS ----------
+function switchTab(name){
+  document.querySelectorAll("nav.tabs button").forEach(b =>
+    b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(t => t.classList.add("hidden"));
+  $("tab-"+name).classList.remove("hidden");
+}
+document.querySelectorAll("nav.tabs button").forEach(b =>
+  b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+// ---------- DAILY ----------
+async function loadDaily(){
+  $("daily-msg").textContent = "";
+  try{
+    const { data } = await sb.from("daily_logins")
+      .select("data, streak, pontos").eq("usuario_id", CURRENT.id)
+      .order("data", { ascending: false }).limit(30);
+    const rows = data || [];
+    const today = todayBRT();
+    const claimed = rows.some(r => r.data === today);
+    let streak = 0;
+    if(rows.length){
+      const d = new Date(today);
+      const y = new Date(d.getTime() - 86400000).toISOString().slice(0,10);
+      if(rows[0].data === today || rows[0].data === y) streak = rows[0].streak || 0;
+    }
+    if(claimed){
+      $("daily-info").textContent = "✅ presença de hoje já feita • streak: " + streak + " dia(s)";
+      $("daily-btn").disabled = true; $("daily-btn").textContent = "Feito hoje";
+    }else{
+      $("daily-info").textContent = "Você ainda não pegou a presença de hoje • streak atual: " + streak + " dia(s)";
+      $("daily-btn").disabled = false; $("daily-btn").textContent = "Pegar presença";
+    }
+  }catch(e){
+    $("daily-info").textContent = "Não consegui carregar o status (rede?). Tente atualizar a página.";
+  }
+}
+
+async function claimDaily(){
+  $("daily-btn").disabled = true; $("daily-btn").textContent = "...";
+  $("daily-msg").textContent = "";
+  try{
+    const { data, error } = await sb.rpc("rpc_daily_claim", { p_user_id: CURRENT.id });
+    if(error) throw error;
+    const d = data || {};
+    if(d.ok){
+      $("daily-msg").className = "ok";
+      $("daily-msg").textContent = "🎉 " + (d.msg || "Presença registrada!");
+    }else{
+      $("daily-msg").className = "err";
+      $("daily-msg").textContent = d.msg || "Não foi possível registrar a presença.";
+    }
+  }catch(e){
+    $("daily-msg").className = "err";
+    $("daily-msg").textContent = "Erro: " + ((e && e.message) || e);
+  }finally{
+    loadDaily(); loadRanking();
+  }
+}
+
+// ---------- RANKING ----------
+async function loadRanking(){
+  const el = $("ranking-body");
+  el.innerHTML = '<div class="loading">Carregando ranking...</div>';
+  try{
+    const { data, error } = await sb.from("usuarios")
+      .select("id, nickname, pontos, cargo:cargos(nome)")
+      .order("pontos", { ascending: false }).limit(100);
+    if(error) throw error;
+    const rows = data || [];
+    if(!rows.length){ el.innerHTML = '<div class="dim">Sem ninguém ainda.</div>'; return; }
+    const medal = ["🥇","🥈","🥉"];
+    el.innerHTML = rows.map((u,i) => {
+      const cargo = (u.cargo && u.cargo.nome) || "";
+      const cc = CARGO_COLORS[cargo] || "var(--dim)";
+      const pos = i < 3 ? medal[i] : (i+1)+"º";
+      const me = u.id === CURRENT.id ? ' style="background:var(--panel2);border-radius:8px"' : "";
+      return `<div class="rank-row"${me}>
+        <span class="pos">${pos}</span>
+        <span class="nick">${esc(u.nickname)} <span class="dim" style="font-weight:400">@${u.id}</span></span>
+        <span class="cargo" style="color:${cc}">${esc(cargo)}</span>
+        <span class="pts">${u.pontos}</span>
+      </div>`;
+    }).join("");
+  }catch(e){
+    el.innerHTML = '<div class="err">Erro ao carregar: '+esc((e&&e.message)||e)+'</div>';
+  }
+}
+
+// ---------- CÓDIGOS ----------
+async function redeemCode(){
+  const code = ($("cd-input").value || "").trim();
+  $("cd-msg").textContent = "";
+  $("cd-msg").className = "";
+  if(!code){
+    $("cd-msg").className = "err";
+    $("cd-msg").textContent = "Digite o código.";
+    return;
+  }
+  $("cd-btn").disabled = true; $("cd-btn").textContent = "Resgatando...";
+  try{
+    const { data, error } = await sb.rpc("rpc_redeem_code", {
+      p_user_id: CURRENT.id, p_code: code,
+    });
+    if(error) throw error;
+    const d = data || {};
+    if(d.ok){
+      $("cd-msg").className = "ok";
+      $("cd-msg").textContent = "🎉 " + (d.msg || "Código resgatado!");
+      $("cd-input").value = "";
+      loadRanking();
+    }else{
+      $("cd-msg").className = "err";
+      $("cd-msg").textContent = d.msg || "Não foi possível resgatar.";
+    }
+  }catch(e){
+    $("cd-msg").className = "err";
+    $("cd-msg").textContent = "Erro: " + ((e && e.message) || e);
+  }finally{
+    $("cd-btn").disabled = false; $("cd-btn").textContent = "Resgatar";
+  }
+}
+
+// ---------- wiring ----------
+$("li-btn").addEventListener("click", doLogin);
+$("li-pass").addEventListener("keydown", e => { if(e.key === "Enter") doLogin(); });
+$("hd-logout").addEventListener("click", logout);
+$("daily-btn").addEventListener("click", claimDaily);
+$("cd-btn").addEventListener("click", redeemCode);
+$("cd-input").addEventListener("keydown", e => { if(e.key === "Enter") redeemCode(); });
+$("cd-input").addEventListener("input", e => {
+  // só aceita dígitos
+  e.target.value = e.target.value.replace(/\D/g, "");
+});
+
+// service worker (pra ser instalável como PWA / virar APK via TWA)
+if("serviceWorker" in navigator){
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(()=>{}));
+}
+
+// sessão lembrada
+(function(){
+  try{
+    const s = localStorage.getItem("ngm_web_session");
+    if(s){ CURRENT = JSON.parse(s); if(CURRENT && CURRENT.id){ enterApp(); return; } }
+  }catch(_){}
+  show($("login-view"));
+})();
+</script>
+</body>
+</html>
