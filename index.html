@@ -159,8 +159,9 @@ function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp
 
 // ---------- BRT helpers (presença diária usa fuso de Brasília, -03) ----------
 function todayBRT(){
-  const now = new Date();
-  const brt = new Date(now.getTime() + (now.getTimezoneOffset()*60000) - 3*3600000);
+  // BRT = UTC - 3h. toISOString() sempre formata em UTC, então é só
+  // descontar 3h do "agora" UTC e pegar a parte da data.
+  const brt = new Date(Date.now() - 3*3600000);
   return brt.toISOString().slice(0,10);
 }
 
