@@ -111,6 +111,7 @@
   <nav class="tabs">
     <button data-tab="ranking" class="active">🏆 Ranking</button>
     <button data-tab="codigos">🎟 Códigos</button>
+    <button data-tab="cartas">🎴 Cartas</button>
   </nav>
 
   <div class="wrap">
@@ -132,12 +133,24 @@
         Cada código pode ser resgatado UMA vez por membro, e expira no prazo definido pelo criador.
       </div>
     </div>
+    <div id="tab-cartas" class="tab hidden">
+      <div class="card gold">
+        <h3 style="margin-top:0">🎴 Draw diário</h3>
+        <div id="cards-status" class="dim" style="font-size:14px;margin-bottom:10px">Carregando...</div>
+        <button class="full" id="cards-btn" disabled>Fazer Draw</button>
+        <div id="cards-msg"></div>
+      </div>
+      <div class="muted" style="font-size:12px;text-align:center">
+        1 Draw por dia, reseta à meia-noite (BRT). Pra ver sua coleção/animação/imagens, use o programa no PC.
+      </div>
+    </div>
     <div class="footer">NewGamE Manager • web — atualize a página pra recarregar</div>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js"></script>
+<script src="card_catalog.js"></script>
 <script>
 // ---- config (mesma chave publishable do .exe; RLS desligado, é o modelo do app) ----
 const SUPABASE_URL = "https://kwvnebulkbzoecandzuw.supabase.co";
@@ -205,7 +218,7 @@ function enterApp(){
   hide($("login-view")); show($("app-view"));
   $("hd-nick").textContent = CURRENT.nickname + (CURRENT.is_admin ? " ★" : "");
   switchTab("ranking");
-  loadDaily(); loadRanking();
+  loadDaily(); loadRanking(); loadCards();
 }
 
 // ---------- TABS ----------
@@ -273,9 +286,14 @@ async function loadRanking(){
   const el = $("ranking-body");
   el.innerHTML = '<div class="loading">Carregando ranking...</div>';
   try{
+    // v1.22: ranking ordena por pontos_total (lifetime); mostra
+    // pontos_total grande e (pontos atuais) menor embaixo.
     const { data, error } = await sb.from("usuarios")
-      .select("id, nickname, pontos, cargo:cargos(nome)")
-      .order("pontos", { ascending: false }).limit(100);
+      .select("id, nickname, pontos, pontos_total, cargo:cargos(nome)")
+      .order("pontos_total", { ascending: false })
+      .order("pontos", { ascending: false })
+      .order("nickname", { ascending: true })
+      .limit(100);
     if(error) throw error;
     const rows = data || [];
     if(!rows.length){ el.innerHTML = '<div class="dim">Sem ninguém ainda.</div>'; return; }
@@ -285,15 +303,99 @@ async function loadRanking(){
       const cc = CARGO_COLORS[cargo] || "var(--dim)";
       const pos = i < 3 ? medal[i] : (i+1)+"º";
       const me = u.id === CURRENT.id ? ' style="background:var(--panel2);border-radius:8px"' : "";
+      const total = (u.pontos_total == null ? u.pontos : u.pontos_total);
+      const atual = u.pontos;
       return `<div class="rank-row"${me}>
         <span class="pos">${pos}</span>
         <span class="nick">${esc(u.nickname)} <span class="dim" style="font-weight:400">@${u.id}</span></span>
         <span class="cargo" style="color:${cc}">${esc(cargo)}</span>
-        <span class="pts">${u.pontos}</span>
+        <span style="text-align:right;min-width:80px">
+          <span class="pts">${total}</span>
+          <div class="dim" style="font-size:11px">(${atual} atuais)</div>
+        </span>
       </div>`;
     }).join("");
   }catch(e){
     el.innerHTML = '<div class="err">Erro ao carregar: '+esc((e&&e.message)||e)+'</div>';
+  }
+}
+
+// ---------- CARTAS (Draw) ----------
+const TIER_LABEL = {
+  bronze:"🥉 Bronze", prata:"🥈 Prata", ouro:"🥇 Ouro",
+  platina:"🟢 Platina", diamante:"💎 Diamante"
+};
+
+async function loadCards(){
+  const stEl = $("cards-status");
+  const btn = $("cards-btn");
+  $("cards-msg").textContent = "";
+  stEl.textContent = "Carregando...";
+  btn.disabled = true;
+  try{
+    const today = todayBRT();
+    // Estado de Draw: ultimo_draw_em, streak, bonus_draws
+    const { data: dsArr } = await sb.from("ng_card_draw_state")
+      .select("ultimo_draw_em, streak, bonus_draws")
+      .eq("usuario_id", CURRENT.id).limit(1);
+    const ds = (dsArr && dsArr[0]) || {};
+    const streak = ds.streak || 0;
+    const bonus = ds.bonus_draws || 0;
+    // drew_today: BRT date do ultimo_draw_em == today
+    let drewToday = false;
+    if(ds.ultimo_draw_em){
+      const last = new Date(new Date(ds.ultimo_draw_em).getTime() - 3*3600000)
+                     .toISOString().slice(0,10);
+      drewToday = (last === today);
+    }
+    const canDraw = bonus > 0 || !drewToday;
+    let txt = `🔥 Streak: ${streak} dia(s)`;
+    if(bonus > 0) txt += ` • 🎁 ${bonus} Draw(s) bônus`;
+    txt += drewToday
+      ? (bonus > 0 ? " • Daily de hoje feito (bônus disponível)"
+                   : " • ✅ já fez o Draw de hoje, volta amanhã")
+      : " • disponível!";
+    stEl.textContent = txt;
+    btn.disabled = !canDraw;
+    btn.textContent = canDraw ? "Fazer Draw" : "Volta amanhã";
+  }catch(e){
+    stEl.textContent = "Não consegui carregar o status.";
+  }
+}
+
+async function drawCard(){
+  $("cards-btn").disabled = true;
+  $("cards-btn").textContent = "...";
+  $("cards-msg").textContent = "";
+  try{
+    const { data, error } = await sb.rpc("rpc_ng_card_draw",
+                                          { p_user_id: CURRENT.id });
+    if(error) throw error;
+    const d = data || {};
+    if(d.ok){
+      const tierLbl = TIER_LABEL[d.tier] || d.tier;
+      const catalog = (window.NG_CARDS || {})[String(d.numero)] || {};
+      const nome = catalog.nome || "(carta sem nome no catálogo)";
+      let html = `🎉 <b>#${d.numero} — ${esc(nome)}</b>` +
+                 `<br><span class="dim">${tierLbl}</span>`;
+      if(d.version_bonus) html += `<br><span class="dim">(Draw bônus)</span>`;
+      if(d.bonus && d.bonus_numero){
+        const bcat = (window.NG_CARDS || {})[String(d.bonus_numero)] || {};
+        const bnome = bcat.nome || "(sem nome)";
+        const btier = TIER_LABEL[d.bonus_tier] || d.bonus_tier;
+        html += `<br>🎁 Bônus de streak: <b>#${d.bonus_numero} — ${esc(bnome)}</b> (${btier})`;
+      }
+      $("cards-msg").className = "ok";
+      $("cards-msg").innerHTML = html;
+    }else{
+      $("cards-msg").className = "err";
+      $("cards-msg").textContent = d.msg || "Não foi possível fazer o Draw.";
+    }
+  }catch(e){
+    $("cards-msg").className = "err";
+    $("cards-msg").textContent = "Erro: " + ((e && e.message) || e);
+  }finally{
+    loadCards();
   }
 }
 
@@ -342,6 +444,7 @@ $("cd-input").addEventListener("input", e => {
   // só aceita dígitos
   e.target.value = e.target.value.replace(/\D/g, "");
 });
+$("cards-btn").addEventListener("click", drawCard);
 
 // service worker (pra ser instalável como PWA / virar APK via TWA)
 if("serviceWorker" in navigator){
